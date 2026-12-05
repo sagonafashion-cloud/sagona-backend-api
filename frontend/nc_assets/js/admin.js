@@ -773,7 +773,7 @@ document.getElementById('add-product-btn')?.addEventListener('click', () => {
         <select id="mp-age">
           <option value="">— Select —</option>
           <option value="0-2">0–2 Years</option><option value="2-5">2–5 Years</option>
-          <option value="5-10">5–10 Years</option><option value="10-14">10–14 Years</option>
+          <option value="5-10">5–10 Years</option><option value="10-14">10–14 Years</option><option value="14-16">14–16 Years</option>
           <option value="adult">Adult</option>
         </select>
       </div>
@@ -795,6 +795,7 @@ document.getElementById('add-product-btn')?.addEventListener('click', () => {
         </select>
       </div>
     </div>
+    <div id="mp-variants"></div>
     <label>Description</label>
     <textarea id="mp-desc" rows="3" placeholder="Product description…"></textarea>
     <label>Images (up to 5)</label>
@@ -814,13 +815,46 @@ document.getElementById('add-product-btn')?.addEventListener('click', () => {
     handleImageSelect(e.target.files);
   });
 
+  mountVariantBuilder([]);
   document.getElementById('mp-save').addEventListener('click', () => saveProduct());
 });
+
+// ── Sizes & colours builder (lazy; product forms work without it) ──
+let _variantBuilder = null;
+async function mountVariantBuilder(existing) {
+  _variantBuilder = null;
+  const host = document.getElementById('mp-variants');
+  if (!host) return;
+  try {
+    const { createVariantBuilder } = await import('./admin-variants.js?v=20261206-sizecolour');
+    const catEl = document.getElementById('mp-category');
+    const stockEl = document.getElementById('mp-stock');
+    _variantBuilder = createVariantBuilder(host, {
+      category: catEl?.value || '',
+      variants: existing,
+      onChange: ({ enabled, total }) => {
+        if (!stockEl) return;
+        stockEl.disabled = enabled;
+        stockEl.title = enabled ? `Stock is tracked per size/colour (total ${total})` : '';
+      }
+    });
+    catEl?.addEventListener('change', () => _variantBuilder?.setCategory(catEl.value));
+  } catch (err) {
+    console.warn('Sizes & colours builder unavailable', err);
+    host.innerHTML = '';
+  }
+}
 
 async function saveProduct(editId = null) {
   const name  = document.getElementById('mp-name')?.value.trim();
   const price = Number(document.getElementById('mp-price')?.value);
   if (!name || !price) { toast('Name and price required', 'error'); return; }
+
+  // Sizes & colours (only present when admin-variants.js loaded)
+  if (_variantBuilder) {
+    const vErr = _variantBuilder.validate();
+    if (vErr) { toast(vErr, 'error'); return; }
+  }
 
   const saveBtn = document.getElementById('mp-save');
   saveBtn.disabled = true;
@@ -841,6 +875,9 @@ async function saveProduct(editId = null) {
       featured:   document.getElementById('mp-featured')?.checked || false,
       status:     document.getElementById('mp-status')?.value || 'active',
       ...(_uploadedUrls.length ? { images: _uploadedUrls, image: _uploadedUrls[0] } : {}),
+      // New product: send variants when any were built. Edit: only when the admin changed them.
+      ...(_variantBuilder && (editId ? _variantBuilder.isDirty() : _variantBuilder.isEnabled())
+        ? { variants: _variantBuilder.getVariants() } : {}),
       // The cost-price input only exists in the DOM for super_admin (see the
       // Add/Edit Product modals) — other roles never send this field at all.
       ...(document.getElementById('mp-cost')?.value ? { costPrice: Number(document.getElementById('mp-cost').value) } : {})
@@ -910,9 +947,10 @@ window.editProduct = async (id) => {
           <select id="mp-gst">${[0,5,12,18,28,40].map((g) => `<option value="${g}" ${p.gstSlab === g ? 'selected':''}>${g}%${[12,28].includes(g) ? ' (deprecated — pre GST 2.0)' : ''}</option>`).join('')}</select>
         </div>
         <div><label>Age Group</label>
-          <select id="mp-age"><option value="">—</option>${['0-2','2-5','5-10','10-14','adult'].map((a) => `<option value="${a}" ${p.ageGroup === a ? 'selected':''}>${a}</option>`).join('')}</select>
+          <select id="mp-age"><option value="">—</option>${['0-2','2-5','5-10','10-14','14-16','adult'].map((a) => `<option value="${a}" ${p.ageGroup === a ? 'selected':''}>${a}</option>`).join('')}</select>
         </div>
       </div>
+      <div id="mp-variants"></div>
       <label>Description</label>
       <textarea id="mp-desc" rows="3">${escapeHtml(p.description) || ''}</textarea>
       <label>Images (up to 5) — add new or remove existing</label>
@@ -943,6 +981,7 @@ window.editProduct = async (id) => {
       handleImageSelect(e.target.files);
     });
 
+    mountVariantBuilder(p.variants || []);
     document.getElementById('mp-save').addEventListener('click', () => saveProduct(id));
 
     // costPrice has select:false on the backend and is never included in the

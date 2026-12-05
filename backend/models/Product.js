@@ -36,7 +36,7 @@ const productSchema = new mongoose.Schema(
     },
     ageGroup: {
       type: String,
-      enum: ['0-2', '2-5', '5-10', '10-14', 'adult', '']
+      enum: ['0-2', '2-5', '5-10', '10-14', '14-16', 'adult', '']
     },
     tags: [{ type: String, trim: true }],
 
