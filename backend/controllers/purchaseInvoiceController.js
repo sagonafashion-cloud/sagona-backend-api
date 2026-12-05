@@ -3,6 +3,7 @@ import { gstRates } from '../utils/taxCalculator.js';
 import { logAdminActivity } from '../utils/activityLogger.js';
 import { extractInvoice } from '../utils/invoiceExtractor.js';
 import Product from '../models/Product.js';
+import { normalisePurchaseVariants, firstLineVariantError } from '../utils/variantValidator.js';
 import { randomUUID } from 'crypto';
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -51,11 +52,22 @@ function sanitizeItems(items, existingItems = []) {
   return items.map((it) => {
     const lineKey = it.lineKey && String(it.lineKey).trim() ? String(it.lineKey).trim() : randomUUID().slice(0, 12);
     const prev = byKey.get(lineKey);
+    // Optional size/colour breakdown. Explicit list → use it (empty list clears it);
+    // field absent (older admin page) → keep what the stored line already had.
+    let variants;
+    if (it.variants !== undefined) {
+      const v = normalisePurchaseVariants(it.variants);
+      if (v.ok && v.variants.length) variants = v.variants;
+    } else if (prev?.variants?.length) {
+      variants = prev.variants.map((x) => ({ size: x.size, colour: x.colour, qty: x.qty }));
+    }
+    const variantQty = variants ? variants.reduce((n, x) => n + x.qty, 0) : undefined;
     return {
       lineKey,
       description:  it.description,
       hsnCode:      it.hsnCode,
-      qty:          numOrUndef(it.qty),
+      qty:          variants ? variantQty : numOrUndef(it.qty),
+      ...(variants ? { variants } : {}),
       unitPrice:    numOrUndef(it.unitPrice),
       taxableValue: it.taxableValue,
       gstRate:      it.gstRate,
@@ -185,6 +197,8 @@ export const createPurchaseInvoice = async (req, res) => {
       return res.status(400).json({ success: false, message: 'taxType must be intra or inter' });
     }
 
+    const variantErr = firstLineVariantError(fields.items);
+    if (variantErr) return res.status(400).json({ success: false, message: variantErr });
     fields.items = sanitizeItems(fields.items);
     const billing = computeBilling(fields.items, fields.taxType, fields.cess);
 
@@ -254,6 +268,8 @@ export const updatePurchaseInvoice = async (req, res) => {
       if (!Array.isArray(fields.items) || !fields.items.length) {
         return res.status(400).json({ success: false, message: 'At least one line item required' });
       }
+      const variantErr = firstLineVariantError(fields.items);
+      if (variantErr) return res.status(400).json({ success: false, message: variantErr });
       fields.items = sanitizeItems(fields.items, existing.items);
       // A line that already created a product can't be dropped — the product
       // would be orphaned from its purchase record.
@@ -341,7 +357,11 @@ export const submitPurchaseInvoice = async (req, res) => {
           hsnCode: it.hsnCode,
           gstSlab: suggestGstSlab(unit),
           sku: it.sku || undefined,
-          stock: Math.floor(it.qty),
+          // Sized/coloured line → one product with a variant per size/colour (stock from the
+          // invoice breakdown); otherwise the original single stock figure.
+          ...(it.variants?.length
+            ? { stock: 0, variants: it.variants.map((v) => ({ size: v.size, colour: v.colour || '', sku: '', stock: Math.floor(v.qty) })) }
+            : { stock: Math.floor(it.qty) }),
           status: 'draft',
           purchaseInvoiceId: invoice._id,
           purchaseLineKey: it.lineKey

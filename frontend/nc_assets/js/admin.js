@@ -1764,7 +1764,50 @@ function piItemRowHtml(item = {}) {
       <input class="pi-item-sku" placeholder="SKU (optional)" value="${escapeHtml(item.sku) || ''}">
       <input type="hidden" class="pi-item-key" value="${escapeHtml(item.lineKey) || ''}">
       <span style="font-size:11px;color:var(--gray)">${item.productId ? '✓ Product created' : 'Cost · Selling · MRP · SKU'}</span>
-    </div>`;
+    </div>
+    ${piVariantsHtml(item)}`;
+}
+
+// OPTIONAL per-line size/colour breakdown (e.g. sizes 1Y–5Y of one colour received on one line).
+function piVarRowHtml(v = {}) {
+  return `<div class="pi-var-row" style="display:grid;grid-template-columns:1fr 1fr 90px auto;gap:6px;margin-bottom:4px;max-width:520px">
+    <input class="pi-var-size" maxlength="30" placeholder="Size e.g. 1Y" value="${escapeHtml(v.size) || ''}">
+    <input class="pi-var-colour" maxlength="40" placeholder="Colour (optional)" value="${escapeHtml(v.colour) || ''}">
+    <input class="pi-var-qty" type="number" min="0" step="1" placeholder="Qty" value="${v.qty ?? ''}">
+    <button type="button" class="btn ghost pi-var-del" style="padding:4px 8px;font-size:10px">✕</button>
+  </div>`;
+}
+function piVariantsHtml(item = {}) {
+  const vs = Array.isArray(item.variants) ? item.variants : [];
+  return `<div class="pi-item-row3" ${vs.length ? 'data-had-variants="1"' : ''} style="margin:-6px 0 14px;font-size:12px">
+    <a href="#" class="pi-var-toggle" style="font-size:11px">${vs.length ? '▾ Sizes / colours' : '＋ Sizes / colours (optional)'}</a>
+    <span class="pi-var-total" style="margin-left:8px;color:var(--gray)">${vs.length ? `${vs.length} row${vs.length === 1 ? '' : 's'} · total qty ${vs.reduce((n, x) => n + (Number(x.qty) || 0), 0)}` : ''}</span>
+    <div class="pi-var-panel" style="display:${vs.length ? 'block' : 'none'};margin-top:6px;padding:8px;border:1px dashed #ccc;background:#fafafa">
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px">
+        <span>Quick add:</span>
+        <input class="pi-var-qsizes" placeholder="Sizes, e.g. 1Y, 2Y, 3Y, 4Y, 5Y" style="width:230px">
+        <input class="pi-var-qcolour" placeholder="Colour (optional)" style="width:140px">
+        <input class="pi-var-qqty" type="number" min="0" step="1" placeholder="Qty each" style="width:90px">
+        <button type="button" class="btn ghost pi-var-gen" style="padding:4px 10px;font-size:10px">Add rows</button>
+      </div>
+      <div class="pi-var-rows">${vs.map(piVarRowHtml).join('')}</div>
+      <button type="button" class="btn ghost pi-var-add" style="padding:4px 10px;font-size:10px">+ Row</button>
+      <span style="margin-left:8px;color:var(--gray)">Qty above becomes the total of these rows. Draft product is created with each size/colour as stock.</span>
+    </div>
+  </div>`;
+}
+// Keep line qty = sum of breakdown rows (read-only while a breakdown exists).
+function piSyncVariants(row3) {
+  const rows = [...row3.querySelectorAll('.pi-var-row')];
+  const sum = rows.reduce((n, r) => n + (Math.floor(Number(r.querySelector('.pi-var-qty').value)) || 0), 0);
+  const qtyInput = row3.previousElementSibling?.previousElementSibling?.querySelector('.pi-item-qty');
+  if (qtyInput) {
+    qtyInput.readOnly = rows.length > 0;
+    qtyInput.title = rows.length ? 'Total of the size/colour rows below' : '';
+    if (rows.length) qtyInput.value = sum;
+  }
+  const t = row3.querySelector('.pi-var-total');
+  if (t) t.textContent = rows.length ? `${rows.length} row${rows.length === 1 ? '' : 's'} · total qty ${sum}` : '';
 }
 
 function showPurchaseInvoiceModal(inv = null) {
@@ -1838,6 +1881,7 @@ function showPurchaseInvoiceModal(inv = null) {
   `);
 
   document.getElementById('modal-expand').addEventListener('click', () => toggleModalExpand());
+  document.querySelectorAll('.pi-item-row3').forEach(piSyncVariants); // lock qty where a breakdown exists
   document.getElementById('pi-add-item').addEventListener('click', () => {
     document.getElementById('pi-items').insertAdjacentHTML('beforeend', piItemRowHtml());
   });
@@ -1846,8 +1890,50 @@ function showPurchaseInvoiceModal(inv = null) {
     const rows = document.querySelectorAll('.pi-item-row');
     if (rows.length <= 1) { toast('At least one line item required', 'error'); return; }
     const row = e.target.closest('.pi-item-row');
-    row.nextElementSibling?.classList.contains('pi-item-row2') && row.nextElementSibling.remove();
+    const r2 = row.nextElementSibling;
+    if (r2?.classList.contains('pi-item-row2')) {
+      r2.nextElementSibling?.classList.contains('pi-item-row3') && r2.nextElementSibling.remove();
+      r2.remove();
+    }
     row.remove();
+  });
+
+  // Optional size/colour breakdown handlers (delegated; rows can be added/replaced later)
+  const itemsBox = document.getElementById('pi-items');
+  itemsBox.addEventListener('click', (e) => {
+    const row3 = e.target.closest?.('.pi-item-row3');
+    if (!row3) return;
+    const t = e.target;
+    if (t.classList.contains('pi-var-toggle')) {
+      e.preventDefault();
+      const panel = row3.querySelector('.pi-var-panel');
+      panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    } else if (t.classList.contains('pi-var-add')) {
+      row3.querySelector('.pi-var-rows').insertAdjacentHTML('beforeend', piVarRowHtml());
+      piSyncVariants(row3);
+    } else if (t.classList.contains('pi-var-del')) {
+      t.closest('.pi-var-row').remove();
+      piSyncVariants(row3);
+    } else if (t.classList.contains('pi-var-gen')) {
+      const sizes = row3.querySelector('.pi-var-qsizes').value.split(',').map((x) => x.trim()).filter(Boolean);
+      if (!sizes.length) { toast('Type the sizes first, e.g. 1Y, 2Y, 3Y', 'error'); return; }
+      const colour = row3.querySelector('.pi-var-qcolour').value.trim();
+      const qty = row3.querySelector('.pi-var-qqty').value;
+      const have = new Set([...row3.querySelectorAll('.pi-var-row')].map((r) =>
+        `${r.querySelector('.pi-var-size').value.trim().toLowerCase()}|${r.querySelector('.pi-var-colour').value.trim().toLowerCase()}`));
+      const box = row3.querySelector('.pi-var-rows');
+      sizes.forEach((sz) => {
+        if (have.has(`${sz.toLowerCase()}|${colour.toLowerCase()}`)) return;
+        have.add(`${sz.toLowerCase()}|${colour.toLowerCase()}`);
+        box.insertAdjacentHTML('beforeend', piVarRowHtml({ size: sz, colour, qty }));
+      });
+      row3.querySelector('.pi-var-qsizes').value = '';
+      piSyncVariants(row3);
+    }
+  });
+  itemsBox.addEventListener('input', (e) => {
+    if (!e.target.classList?.contains('pi-var-qty')) return;
+    piSyncVariants(e.target.closest('.pi-item-row3'));
   });
 
   document.getElementById('pi-attachment-file').addEventListener('change', async (e) => {
@@ -1914,8 +2000,17 @@ function showPurchaseInvoiceModal(inv = null) {
     if (!vendorName) { toast('Vendor name required', 'error'); return; }
     if (!invoiceNumber || !invoiceDate) { toast('Invoice number and date required', 'error'); return; }
 
+    let breakdownError = null;
     const items = Array.from(document.querySelectorAll('.pi-item-row')).map((row) => {
       const r2 = row.nextElementSibling;
+      // optional size/colour breakdown (omitted entirely when empty ⇒ legacy payload)
+      const r3 = r2?.nextElementSibling?.classList.contains('pi-item-row3') ? r2.nextElementSibling : null;
+      const vrows = r3 ? [...r3.querySelectorAll('.pi-var-row')].map((vr) => ({
+        size: vr.querySelector('.pi-var-size').value.trim(),
+        colour: vr.querySelector('.pi-var-colour').value.trim(),
+        qty: vr.querySelector('.pi-var-qty').value
+      })).filter((v) => v.size || v.colour || v.qty !== '') : [];
+      if (vrows.some((v) => !v.size)) breakdownError = 'Every size/colour row needs a size';
       const n = (sel) => { const v = r2?.querySelector(sel)?.value; return v === '' || v === undefined ? undefined : Number(v); };
       return {
         description:  row.querySelector('.pi-item-desc').value.trim(),
@@ -1928,9 +2023,12 @@ function showPurchaseInvoiceModal(inv = null) {
         sellingPrice: n('.pi-item-sell'),
         mrp:          n('.pi-item-mrp'),
         sku:          r2?.querySelector('.pi-item-sku')?.value.trim() || undefined,
-        lineKey:      r2?.querySelector('.pi-item-key')?.value || undefined
+        lineKey:      r2?.querySelector('.pi-item-key')?.value || undefined,
+        ...(vrows.length ? { variants: vrows.map((v) => ({ size: v.size, colour: v.colour, qty: Math.floor(Number(v.qty)) || 0 })) }
+          : (r3 && r3.dataset.hadVariants === '1' ? { variants: [] } : {}))
       };
     });
+    if (breakdownError) { toast(breakdownError, 'error'); return; }
     if (!items.length || items.some((it) => !it.description || it.taxableValue < 0)) {
       toast('Each line item needs a description and a taxable value', 'error');
       return;
