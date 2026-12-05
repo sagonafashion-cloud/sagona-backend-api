@@ -126,6 +126,13 @@ async function checkPincode(pincode) {
   // Unique sizes from variants
   const sizes = [...new Set((p.variants || []).map((v) => v.size).filter(Boolean))];
   const hasSizes = sizes.length > 0;
+  // Unique colours (case-insensitive). Products without colours render exactly as before.
+  const colours = [];
+  (p.variants || []).forEach((v) => {
+    const c = String(v.colour || '').trim();
+    if (c && !colours.some((x) => x.toLowerCase() === c.toLowerCase())) colours.push(c);
+  });
+  const hasColours = colours.length > 0;
 
   // Stock: the whole product is sold out when no unit is left anywhere
   // (non-variant products use `stock`, variant products sum their variants).
@@ -181,6 +188,12 @@ async function checkPincode(pincode) {
           }).join('')}
         </div>` : ''}
 
+        ${hasColours ? `
+        <div class="size-label">Select Colour <span id="colour-name" style="font-weight:400;opacity:.7"></span></div>
+        <div class="size-options colour-options">
+          ${colours.map((c) => `<button class="size-btn colour-btn" data-colour="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
+        </div>` : ''}
+
         <button id="add-btn" class="btn gold" ${soldOut ? 'disabled style="opacity:.55;cursor:not-allowed"' : ''}>${soldOut ? 'Sold Out' : 'Add to Bag'}</button>
         <button id="wish-btn" class="btn ghost" style="width:100%;margin-bottom:24px;">♡ Save to Wishlist</button>
 
@@ -221,22 +234,54 @@ async function checkPincode(pincode) {
     });
   });
 
-  // size selection
-  document.querySelectorAll('.size-btn').forEach((btn) => {
+  // size selection (colour buttons share the .size-btn look but use data-colour)
+  document.querySelectorAll('.size-btn[data-size]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.size-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.size-btn[data-size]').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       selectedSize = btn.dataset.size;
+      refreshColours();
     });
   });
   // pre-select first size
   document.querySelector(`.size-btn[data-size="${selectedSize}"]`)?.classList.add('active');
+
+  // colour selection — each colour is enabled only if the chosen size is in stock in it
+  function refreshColours() {
+    if (!hasColours) return;
+    const inStock = (c) => availableStock(p, selectedSize, c) > 0;
+    document.querySelectorAll('.colour-btn').forEach((b) => {
+      const ok = inStock(b.dataset.colour);
+      b.disabled = !ok;
+      b.style.cssText = ok ? '' : 'opacity:.4;text-decoration:line-through;cursor:not-allowed';
+      b.title = ok ? '' : 'Out of stock in this size';
+    });
+    if (!selectedColour || !inStock(selectedColour)) {
+      selectedColour = colours.find(inStock) || null;
+    }
+    document.querySelectorAll('.colour-btn').forEach((b) =>
+      b.classList.toggle('active', b.dataset.colour === selectedColour));
+    const label = document.getElementById('colour-name');
+    if (label) label.textContent = selectedColour ? `— ${selectedColour}` : '';
+  }
+  document.querySelectorAll('.colour-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      selectedColour = btn.dataset.colour;
+      refreshColours();
+    });
+  });
+  refreshColours();
 
   // add to bag
   document.getElementById('add-btn').addEventListener('click', () => {
     if (soldOut) return;
     if (hasSizes && !selectedSize) {
       document.querySelector('.size-options').style.outline = '2px solid var(--gold)';
+      return;
+    }
+    if (hasColours && !selectedColour) {
+      document.querySelector('.colour-options').style.outline = '2px solid var(--gold)';
       return;
     }
     addToCart(p, selectedSize, selectedColour);

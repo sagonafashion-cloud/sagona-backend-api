@@ -1,5 +1,6 @@
 import Product from '../models/Product.js';
 import { logAdminActivity } from '../utils/activityLogger.js';
+import { normaliseVariants } from '../utils/variantValidator.js';
 
 export const escapeRegex = (value = '') => String(value).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -190,13 +191,21 @@ export const adminCreateProduct = async (req, res) => {
     // requested by a super_admin-gated read.
     const isSuperAdmin = req.adminUser?.role === 'super_admin';
 
+    // Sizes/colours: validated only when supplied (omitted → unchanged behaviour).
+    let cleanVariants = variants || [];
+    if (variants !== undefined && variants !== null) {
+      const v = normaliseVariants(variants);
+      if (!v.ok) return res.status(400).json({ success: false, message: v.message });
+      cleanVariants = v.variants;
+    }
+
     const product = await Product.create({
       name, price, mrp, image, images: images || [],
       description, featured: !!featured,
       sku, category, subcategory, gender, ageGroup, tags: tags || [],
       gstSlab, hsnCode, fabric, careInstructions, weight,
       status: status || 'active', publishAt,
-      stock: stock || 0, variants: variants || [], stores: stores || [],
+      stock: stock || 0, variants: cleanVariants, stores: stores || [],
       ...(isSuperAdmin && costPrice !== undefined ? { costPrice } : {})
     });
 
@@ -247,7 +256,11 @@ export const adminUpdateProduct = async (req, res) => {
     if (status            !== undefined) update.status            = status;
     if (publishAt         !== undefined) update.publishAt         = publishAt;
     if (stock             !== undefined) update.stock             = stock;
-    if (variants          !== undefined) update.variants          = variants;
+    if (variants          !== undefined) {
+      const v = normaliseVariants(variants);
+      if (!v.ok) return res.status(400).json({ success: false, message: v.message });
+      update.variants = v.variants;
+    }
     if (stores            !== undefined) update.stores            = stores;
     // costPrice is super_admin-only — silently ignored for any other role
     // rather than rejecting the whole update (mirrors adminCreateProduct).

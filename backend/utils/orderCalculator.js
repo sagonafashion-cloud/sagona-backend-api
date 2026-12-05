@@ -33,8 +33,9 @@ export async function computeOrderTotals(items = [], shippingAddress = {}, opts 
 
     // If variants are configured, require and validate the selected variant.
     // This prevents orders for nonexistent/out-of-stock size/colour combinations.
+    let variant;
     if (product.variants?.length) {
-      const variant = product.variants.find((v) =>
+      variant = product.variants.find((v) =>
         v.size === item.size && String(v.colour || '').toLowerCase() === String(item.colour || '').toLowerCase()
       );
       if (!variant || variant.stock < qty) {
@@ -67,7 +68,9 @@ export async function computeOrderTotals(items = [], shippingAddress = {}, opts 
       productId: product._id,
       name: product.name,
       sku: item.sku || product.sku,
-      colour: item.colour,
+      // Canonical colour from the matched variant (case-insensitive match above) so the
+      // exact $elemMatch stock decrement/restore always finds the same variant.
+      colour: variant?.colour ? variant.colour : item.colour,
       size: item.size,
       qty,
       unitPrice,
