@@ -26,6 +26,16 @@ const purchaseInvoiceItemSchema = new mongoose.Schema({
   sellingPrice: { type: Number, min: 0 }, // GST-inclusive, as charged to customers
   mrp:          { type: Number, min: 0 },
   sku:          { type: String, trim: true },
+  // OPTIONAL size/colour breakdown of this line's qty (e.g. sizes 1Y–5Y in one colour).
+  // When present, qty is the sum and the draft product is created with these variants.
+  variants: {
+    type: [new mongoose.Schema({
+      size:   { type: String, trim: true },
+      colour: { type: String, trim: true },
+      qty:    { type: Number, min: 0 }
+    }, { _id: false })],
+    default: undefined
+  },
   // Set once a product has been created/updated from this line.
   productId:    { type: mongoose.Schema.Types.ObjectId, ref: 'Product' }
 }, { _id: false });

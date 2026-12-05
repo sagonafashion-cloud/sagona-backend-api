@@ -16,3 +16,10 @@
 
 ## Tests
 `node --test backend/tests/variants/variants.test.mjs` (backend, 8) and, from a dir with `jsdom` + `esbuild` installed, `FRONTEND_DIR=<repo>/frontend node variants_ui.uitest.mjs` and `admin_product_variants.uitest.mjs`.
+
+## Purchase invoice lines: optional sizes / colours
+- Each line item has an optional **＋ Sizes / colours** link. Quick add: type `1Y, 2Y, 3Y, 4Y, 5Y`, an optional colour and qty each, click *Add rows*; or add rows one by one.
+- When a breakdown exists, the line **Qty becomes the sum** of its rows (read-only). Lines without a breakdown behave exactly as before.
+- When draft products are created from the invoice, a sized line becomes ONE draft product whose variants are each size/colour with the received quantity as stock. Plain lines still create a stock-only product.
+- Editing an invoice from an older cached admin page keeps stored breakdowns (they are only changed when the page sends the field).
+- Products already created from a line are not changed by later edits to that line's breakdown (same as other line fields).
