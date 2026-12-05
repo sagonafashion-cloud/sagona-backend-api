@@ -98,6 +98,27 @@
     }
     #modal-close:hover { color: var(--black); }
 
+    /* expandable modal (Purchase Invoice) — opt-in via .modal-full, normal modals untouched */
+    #modal-expand {
+      position: absolute; top: 18px; right: 56px; cursor: pointer; font-size: 11px; letter-spacing: 1px;
+      text-transform: uppercase; background: none; border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 4px 10px; color: var(--gray);
+    }
+    #modal-expand:hover { color: var(--black); border-color: var(--black); }
+    #modal-box.modal-full { width: 98vw; max-width: 98vw; height: 95vh; max-height: 95vh; padding: 28px 32px; }
+    .pi-head { display: none; }
+    #modal-box.modal-full .pi-head,
+    #modal-box.modal-full #pi-items {
+      display: grid; gap: 6px; align-items: center;
+      grid-template-columns: minmax(180px,2.2fr) 90px 70px 110px 120px 80px 48px 130px 140px 110px 130px minmax(120px,1fr);
+      min-width: 1250px;
+    }
+    #modal-box.modal-full .pi-head { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--gray); padding-bottom: 4px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+    #modal-box.modal-full .pi-item-row,
+    #modal-box.modal-full .pi-item-row2 { display: contents !important; }
+    #modal-box.modal-full #pi-items { margin-bottom: 12px; }
+    #modal-box.modal-full .pi-items-scroll { overflow-x: auto; }
+
     /* toast */
     #toast-container { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 
@@ -481,6 +502,6 @@
 
 <div id="toast-container"></div>
 
-<script type="module" src="/nc_assets/js/admin.js?v=20261206-sizecolour"></script>
+<script type="module" src="/nc_assets/js/admin.js?v=20261206-pimodal"></script>
 </body>
 </html>
