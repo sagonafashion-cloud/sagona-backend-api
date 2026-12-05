@@ -235,14 +235,28 @@ function showSection(name) {
    MODAL
 ══════════════════════════════════════ */
 function openModal(html) {
+  document.getElementById('modal-box').classList.remove('modal-full'); // always start normal size
   document.getElementById('modal-body').innerHTML = html;
   document.getElementById('modal-overlay').style.display = 'flex';
 }
 function closeModal() {
+  document.getElementById('modal-box').classList.remove('modal-full');
   document.getElementById('modal-overlay').style.display = 'none';
   document.getElementById('modal-body').innerHTML = '';
 }
 document.getElementById('modal-close').addEventListener('click', closeModal);
+// Esc leaves expanded view first (only when a modal is expanded; otherwise no change in behaviour)
+document.addEventListener('keydown', (e) => {
+  const box = document.getElementById('modal-box');
+  if (e.key === 'Escape' && box?.classList.contains('modal-full')) { toggleModalExpand(false); }
+});
+function toggleModalExpand(force) {
+  const box = document.getElementById('modal-box');
+  const full = typeof force === 'boolean' ? force : !box.classList.contains('modal-full');
+  box.classList.toggle('modal-full', full);
+  const btn = document.getElementById('modal-expand');
+  if (btn) { btn.textContent = full ? '⤡ Collapse' : '⤢ Expand'; btn.setAttribute('aria-pressed', String(full)); }
+}
 document.getElementById('modal-overlay').addEventListener('click', (e) => {
   if (e.target === document.getElementById('modal-overlay')) closeModal();
 });
@@ -1755,6 +1769,7 @@ function piItemRowHtml(item = {}) {
 
 function showPurchaseInvoiceModal(inv = null) {
   openModal(`
+    <button type="button" id="modal-expand" title="Full-screen view so all line-item columns sit in one row" aria-pressed="false">⤢ Expand</button>
     <h2 style="font-size:18px;margin-bottom:20px">${inv ? 'Edit' : 'Add'} Purchase Invoice</h2>
     <div class="form-2col">
       <div><label>Vendor Name *</label><input id="pi-vendor-name" value="${escapeHtml(inv?.vendor?.name) || ''}"></div>
@@ -1791,7 +1806,10 @@ function showPurchaseInvoiceModal(inv = null) {
     </div>
 
     <label style="margin-top:14px;display:block">Line Items *</label>
+    <div class="pi-items-scroll">
+    <div class="pi-head"><span>Description</span><span>HSN</span><span>Qty</span><span>Unit price</span><span>Taxable value</span><span>GST %</span><span>Del</span><span>Cost ex-GST</span><span>Selling (incl. GST)</span><span>MRP</span><span>SKU</span><span>Status</span></div>
     <div id="pi-items">${(inv?.items?.length ? inv.items : [{}]).map(piItemRowHtml).join('')}</div>
+    </div>
     <button type="button" class="btn ghost" id="pi-add-item" style="margin-bottom:10px">+ Add Item</button>
 
     <label>Attachment (scanned vendor invoice)</label>
@@ -1819,6 +1837,7 @@ function showPurchaseInvoiceModal(inv = null) {
     </div>
   `);
 
+  document.getElementById('modal-expand').addEventListener('click', () => toggleModalExpand());
   document.getElementById('pi-add-item').addEventListener('click', () => {
     document.getElementById('pi-items').insertAdjacentHTML('beforeend', piItemRowHtml());
   });
