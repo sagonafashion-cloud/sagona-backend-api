@@ -934,7 +934,7 @@ window.editProduct = async (id) => {
           [(p.images?.length || p.image), 'image'],
           [(p.description || '').trim(), 'description'],
           [p.category, 'category'],
-          [p.ageGroup, 'age group']
+          [p.ageGroup || p.variants?.length, 'age group or sizes']
         ].map(([ok, label]) => `<span style="color:${ok ? '#2e7d32' : '#b26a00'}">${ok ? '✓' : '○'} ${label}</span>`).join(' &nbsp; ')}`}
       </div>` : ''}
       <div class="form-2col">

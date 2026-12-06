@@ -274,7 +274,7 @@ export const adminUpdateProduct = async (req, res) => {
     // dropped, like costPrice above), and Draft→Active is gated on the
     // content being finished. Products NOT linked to an invoice are untouched.
     const existing = await Product.findById(req.params.id)
-      .select('purchaseInvoiceId vendorDescription name description image images category ageGroup price status');
+      .select('purchaseInvoiceId vendorDescription name description image images category ageGroup variants price status');
     if (!existing) return res.status(404).json({ success: false, message: 'Product not found' });
 
     if (existing.purchaseInvoiceId) {
@@ -291,7 +291,11 @@ export const adminUpdateProduct = async (req, res) => {
         if (!(Array.isArray(imgs) && imgs.length) && !merged('image')) missing.push('at least one product image');
         if (!String(merged('description') || '').trim()) missing.push('a product description');
         if (!merged('category')) missing.push('a category');
-        if (!merged('ageGroup')) missing.push('an age group');
+        // Age group is only required for products WITHOUT sizes: a product that defines its
+        // sizes (variants) already says who it fits, so it must not block activation.
+        const sizesNow = update.variants !== undefined ? update.variants : existing.variants;
+        const hasSizes = Array.isArray(sizesNow) && sizesNow.length > 0;
+        if (!hasSizes && !merged('ageGroup')) missing.push('an age group');
         if (missing.length) {
           return res.status(400).json({ success: false, message: `Cannot activate yet. Add: ${missing.join(', ')}.` });
         }
