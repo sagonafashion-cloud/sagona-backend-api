@@ -81,3 +81,30 @@ test('order calculator: matches colour case-insensitively and returns the canoni
     await assert.rejects(() => computeOrderTotals([{ productId: 'p1', size: '1Y', colour: 'peach', qty: 4 }], { state: 'Maharashtra' }), /unavailable/);
   } finally { Product.findOne = f; }
 });
+
+test('activation gate (invoice-linked draft): age group optional once sizes exist; still required without sizes', async () => {
+  const f = Product.findById, u = Product.findByIdAndUpdate; const updates = [];
+  const draft = (extra = {}) => ({ _id: 'p1', purchaseInvoiceId: 'inv', vendorDescription: 'raw', name: 'Kids Kurta', description: 'd', images: ['i'], category: 'kids', ageGroup: '', status: 'draft', variants: [], ...extra });
+  let stored = draft();
+  Product.findById = () => ({ select: async () => stored });
+  Product.findByIdAndUpdate = async (id, upd) => { updates.push(upd); return { _id: id }; };
+  try {
+    // no age group, no sizes → blocked (unchanged behaviour)
+    let r = res(); await C.adminUpdateProduct({ ...admin, params: { id: 'p1' }, body: { status: 'active' } }, r);
+    assert.equal(r.code, 400); assert.match(r.body.message, /age group/);
+    // sizes arrive in the same save → allowed
+    r = res(); await C.adminUpdateProduct({ ...admin, params: { id: 'p1' }, body: { status: 'active', variants: [{ size: '1', colour: 'Sky Blue', stock: 1 }] } }, r);
+    assert.equal(r.code, 200); assert.equal(updates.at(-1).status, 'active');
+    // sizes already stored → allowed
+    stored = draft({ variants: [{ size: '2', colour: 'Sky Blue', stock: 1 }] });
+    r = res(); await C.adminUpdateProduct({ ...admin, params: { id: 'p1' }, body: { status: 'active' } }, r);
+    assert.equal(r.code, 200);
+    // sizes being CLEARED in the same save and no age group → blocked again
+    r = res(); await C.adminUpdateProduct({ ...admin, params: { id: 'p1' }, body: { status: 'active', variants: [] } }, r);
+    assert.equal(r.code, 400);
+    // other missing items still block even with sizes
+    stored = draft({ category: '', variants: [{ size: '2', colour: '', stock: 1 }] });
+    r = res(); await C.adminUpdateProduct({ ...admin, params: { id: 'p1' }, body: { status: 'active' } }, r);
+    assert.equal(r.code, 400); assert.match(r.body.message, /category/); assert.doesNotMatch(r.body.message, /age group/);
+  } finally { Product.findById = f; Product.findByIdAndUpdate = u; }
+});
